@@ -13,14 +13,51 @@
 #include "Track.h"
 #include "Postscript.h"
 
+static void	PrintNullTableEntry(FILE *tbl, FILEINFO *FileInfo, int TableTabs)
+{
+// 28.12.26 A row for an analysis that was skipped: the name marked with NO_FILE_TEXT and then empty columns,
+// so the table has a row for every line in the list of files and every row has the same number of columns.
+	char	Name[MAX_COMPOSITE_LENGTH];
+	int	j;
+
+	sprintf(Name, "%s", FileInfo->ShortFileName[0]);
+	for(j = 1; j < FileInfo->NFiles; j++){
+		strcat(Name, "-");
+		strcat(Name, FileInfo->ShortFileName[j]);
+	}
+	strcat(Name, NO_FILE_TEXT);
+	fprintf(tbl, "%30s", Name);
+	for(j = 0; j < TableTabs; j++)
+		fprintf(tbl, "\t");
+	fprintf(tbl, "\n");
+	fflush(tbl);
+	return;
+}
+
+static void	PrintNullSummaryEntry(FILE *sfp, FILEINFO *FileInfo)
+{
+// 28.12.26 An entry in the .sum file for an analysis that was skipped
+	int	j;
+
+	fprintf(sfp, "\t\t--------------------------------\nFile: %s", FileInfo->ShortFileName[0]);
+	for(j = 1; j < FileInfo->NFiles; j++)
+		fprintf(sfp, "-%s", FileInfo->ShortFileName[j]);
+	fprintf(sfp, "%s\n", NO_FILE_TEXT);
+	fprintf(sfp, "No data. This analysis was skipped because a data file is missing or could not be read.\n");
+	fprintf(sfp, "\t\t********************************\n\n");
+	fflush(sfp);
+	return;
+}
+
 int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINFO *FileInfo, OPTIONS Options)
 {
 	int	i, j, p, frame;
 	FILE	*sfp, *tbl, *psfp, *tafp, *dfp, *zafp, *mapfp;
 
-	char	File[256];	/* text buffer		*/
+	char	File[MAX_PATH_LENGTH];	/* text buffer		*/
 	int	DrawEvents, PointsPerPixel = 1, NFilesRead, FirstPlaceAvoidanceFile, FirstPlacePreferenceFile, FirstOpenFieldFile, FirstWatermazeFile, FirstTrackerFile;
 	int	NumberOfCoordFrames;
+	int	TableTabs = 0, *NullEntries, NumberOfNullEntries = 0, NullEntry;	// 28.12.26 for analyses that are skipped
 
 	INFO		*I;
 	MEASURES	*m, m_quad;
@@ -44,6 +81,11 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 	FirstPlaceAvoidanceFile = FirstPlacePreferenceFile = FirstOpenFieldFile = FirstWatermazeFile = FirstTrackerFile = 1;
 
 	Track = (TRACK *)malloc(sizeof(TRACK));
+	NullEntries = (int *)calloc((size_t)(NumberOfFiles + 1), sizeof(int));
+	if(NullEntries == NULL){
+		fprintf(MyStdOut,"\nCan't calloc NullEntries\n"); fflush(MyStdOut);
+		return(0);
+	}
 
 	for (i = 2; i < NumberOfFiles; i++){
 		fprintf (MyStdOut, "\nFile %d ... %s", i - 1, FileNames[i]);	// Console feedback
@@ -53,6 +95,8 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 		fflush(MyStdOut);
 
 		// Make postscript graphics
+
+		tafp = dfp = zafp = mapfp = NULL;	// 27.12.26 none of these are open yet for this data file
 
 		sprintf(File, "%s.ps", FileInfo[i].PSFileName);
 		psfp = OpenPSFile(File, (float)PointsPerPixel);
@@ -75,13 +119,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 			}
 		}
 
-		if(Options.DwellMap){
-			sprintf(File, "%s.map", FileInfo[i].MAPFileName);
-			dfp = fopen(File, "w");
-			if(dfp == NULL){
-				fprintf(MyStdOut, "\nCan't open Dwell Map output file: %s\n", File);
-			}
-		}
+		// 27.12.26 the DwellMap file is opened when the map is written. Opening it here used the TimeSeries file pointer
 
 		NumberOfCoordFrames = 1;	// set to 1 to start
 
@@ -97,12 +135,16 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 			NFilesRead = GetTrackSize(DirPath.dat, FileNames, i, &(FileInfo[i]), I, frame);
 			if(NFilesRead == 0){
 				fprintf(MyStdOut,"\nGetTrackSize returned 0 files.\n");
+				PrintNullSummaryEntry(sfp, &(FileInfo[i]));
+				if(TableTabs)
+					PrintNullTableEntry(tbl, &(FileInfo[i]), TableTabs);
+				else	// the headings are not printed until there is a file with data, so print this entry after them
+					NullEntries[NumberOfNullEntries++] = i;
 				continue;
-				return(0);
 			}
 			NumberOfCoordFrames = I->NumberOfCoordFrames;
 
-			if(Options.TargetAnalysis)
+			if(Options.TargetAnalysis && (tafp != NULL))	// 27.12.26 do not use output files that could not be opened
 				PrintTargetAnalysisHeadings(tafp);
 
 			if(Options.ZoneAnalysis){
@@ -114,7 +156,8 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 					if(zafp == NULL){
 						fprintf(MyStdOut, "\nCan't open Zone Analysis file: %s\n", File);
 					}
-					PrintZoneAnalysisHeadings(zafp);
+					if(zafp != NULL)
+						PrintZoneAnalysisHeadings(zafp);
 				}
 			}
 
@@ -123,6 +166,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				case PLACE_AVOIDANCE:
 					if(FirstPlaceAvoidanceFile){
 						PrintPlaceAvoidanceTableHeadings(tbl);
+						TableTabs = 45;
 						FirstPlaceAvoidanceFile = 0;
 						MaxFilesInRow = 1;
 						MaxFilesInColumn = 1;
@@ -132,6 +176,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				case PLACE_PREFERENCE:
 					if(FirstPlacePreferenceFile){
 						PrintPlacePreferenceTableHeadings(tbl);
+						TableTabs = 16;
 						FirstPlacePreferenceFile = 0;
 						MaxFilesInRow = 1;
 						MaxFilesInColumn = 1;
@@ -141,6 +186,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				case OPEN_FIELD:
 					if(FirstOpenFieldFile){
 						PrintOpenFieldTableHeadings(tbl);
+						TableTabs = 14;
 						FirstOpenFieldFile = 0;
 						MaxFilesInRow = 1;
 						MaxFilesInColumn = 1;
@@ -150,6 +196,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				case WATER_MAZE:
                     			if(FirstWatermazeFile){
 						PrintWatermazeTableHeadings(tbl);
+						TableTabs = 22;
                         			FirstWatermazeFile = 0;
 						MaxFilesInRow = 4;
 						MaxFilesInColumn = 2;
@@ -159,6 +206,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				case TRACKER:
 					if(FirstTrackerFile){
 						PrintTrackerTableHeadings(tbl);
+						TableTabs = 14;
 						FirstTrackerFile = 0;
 						MaxFilesInRow = 1;
 						MaxFilesInColumn = 1;
@@ -166,6 +214,12 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 					break;
 				default:
                				break;
+			}
+
+			if(TableTabs){	// print the entries that were waiting for the headings
+				for(NullEntry = 0; NullEntry < NumberOfNullEntries; NullEntry++)
+					PrintNullTableEntry(tbl, &(FileInfo[NullEntries[NullEntry]]), TableTabs);
+				NumberOfNullEntries = 0;
 			}
 			
 			// data files may be organized as concatenated trials
@@ -198,8 +252,6 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 						// strcat(m->FileName, FileNames[i + j]);
 						strcat(m->FileName, FileInfo[i].ShortFileName[j]);
 					}
-					fprintf(sfp, "\t\t--------------------------------\nFile: %s\n",m->FileName);
-
 				} else{
 					//sprintf(m->FileName,"%s", FileNames[i]);
 					sprintf(m->FileName, "%s", FileInfo[i].ShortFileName[0]);
@@ -216,8 +268,15 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				}
 				if(!GetTrack(DirPath.dat, FileNames, i, &(FileInfo[i]), &Track, I, frame, Options)){
 					fprintf(MyStdOut,"\nCan't get data from data file: %s. Skipping.\n", m->FileName);
+					PrintNullSummaryEntry(sfp, &(FileInfo[i]));
+					if(TableTabs)
+						PrintNullTableEntry(tbl, &(FileInfo[i]), TableTabs);
+					else
+						NullEntries[NumberOfNullEntries++] = i;
+					free((void *)m);
 					break;
 				}
+				fprintf(sfp, "\t\t--------------------------------\nFile: %s\n",m->FileName);
 	
 				if(Options.Watermaze){
 					ExcludeFirstNoDetects(&Track, I);
@@ -237,10 +296,12 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
                                                 fprintf(MyStdOut, "\nCan't open Dwell Map file: %s\n", File);
                                         }
 					n_pixels = TRACKER_XY_RESOLUTION * TRACKER_XY_RESOLUTION;
-					for(p = 0; p < n_pixels; p++){
-						fprintf(mapfp,"%0.3f\n",m->DwellMap[p]);	
+					if(mapfp != NULL){
+						for(p = 0; p < n_pixels; p++){
+							fprintf(mapfp,"%0.3f\n",m->DwellMap[p]);
+						}
+						fclose(mapfp);
 					}
-					fclose(mapfp);
 				}
 
 				if(CalculatePolarTrack(Track, 0, I->NumberOfSamps, *I)){
@@ -269,12 +330,13 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 							MakeAvoidCircleMap(&ReinforcedMap, *I, I->Target[frame].Circle, 1);
 						}
 	
-						if(Options.IgnoreOnlineState){
-							PA_TimeBasedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, m, frame);
-							break;
+						SetMissingSectors(Track, I->NumberOfSamps, *I, ReinforcedMap, I->FrameTypeOfData);
+
+						if(Options.IgnoreOnlineState){ // 27.12.26 simulate shocks and entrances. Then continue so TimeSeries and ZoneAnalysis are done
+							PA_SimulatedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, m, frame);
 						}
 						// This is necessary because online time based calculations were changed to frame based calculations
-						if(I->Shock.CalculationMethod == TIME_BASED){
+						else if(I->Shock.CalculationMethod == TIME_BASED){
 							PA_TimeBasedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, m, frame);
 						}else if(I->Shock.CalculationMethod == STATE_BASED){
 						// 	if((I->FileFormat == FGX_FORMAT) || (I->FileFormat == ITRACK_FORMAT) || (I->FileFormat == TRACKER_FORMAT)){
@@ -282,11 +344,10 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 						}else{	// THIS IS THE DEFAULT METHOD FOR WHEN ONLINE STATES CAN'T BE TRUSTED
 							PA_SampleBasedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, m, I->FrameTypeOfData);
 						}
-						if(Options.TimeSeries){
+						if(Options.TimeSeries && (dfp != NULL)){
 							CalculateDistanceFromShockZone(dfp, Track, 0, I->NumberOfSamps, *I, ReinforcedMap);
-							fclose(dfp);
 						}
-						if(Options.ZoneAnalysis){
+						if(Options.ZoneAnalysis && (zafp != NULL)){
 							if(I->Target[frame].Type == REINFORCED_SECTOR){
 								for(m->pZoneSize = 0.0; m->pZoneSize < 1.0; m->pZoneSize += 0.25){
 									ZoneAnalysis(Track, I, m, frame, Options);
@@ -298,7 +359,10 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 								PrintZoneQuadrantAnalysis(zafp, *m, *I);
 								m_quad = *m;
 
-								fclose(zafp);
+								if(Options.IgnoreOnlineState){ // ZoneAnalysis simulated other zones so restore the states for this zone
+									MakeAvoidSectorMap(&ReinforcedMap, *I, I->Target[frame].Sector);
+									PA_SimulateStates(Track, I->NumberOfSamps, *I, ReinforcedMap);
+								}
 							}
 						}
 	
@@ -308,13 +372,15 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 						if(Options.TargetAnalysis){
 							for(m->pTargetSize = 0.5; m->pTargetSize <= 3.0; m->pTargetSize += 0.5){
 								TargetAnalysis(Track, I, m, frame, Options);
-								PrintTargetAnalysis(tafp, *m, *I);
+								if(tafp != NULL)
+									PrintTargetAnalysis(tafp, *m, *I);
 							}
 
 							QuadrantTargetAnalysis(Track, I, m, frame, Options);
 	
 							m->pTargetSize = -1.0;
-							PrintTargetQuadrantAnalysis(tafp, *m, *I);
+							if(tafp != NULL)
+								PrintTargetQuadrantAnalysis(tafp, *m, *I);
 							m_quad = *m;
 
 							// fclose(tafp);
@@ -363,7 +429,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				CalculateTimePerArea(Track, 0, I->NumberOfSamps, ReinforcedMap, m);
 	
 				if(psfp != NULL){
-					char	Label[256];
+					char	Label[MAX_NAME_LENGTH + 128];
 					sprintf(Label,"File: %s", FileInfo[i].CompositeFileName);
 
 					// Draw track and graphs
@@ -554,20 +620,32 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 				I->Options = Options;
 
 			}while(GetNextTrackSize(&(FileInfo[i]), I, 0)); // only consider single file analyses organized as trials i.e. NFiles = 1
-			if(FilesInColumn)	// The ps file should end with a showpage
+			if(FilesInColumn && (psfp != NULL))	// The ps file should end with a showpage
 				fprintf(psfp,"showpage\n");
 	
 		} // end of frame loop
-		fclose(psfp);
+		if(psfp != NULL)	// 27.12.26 it is NULL if there is no PSfiles directory
+			fclose(psfp);
 		if(tafp != NULL)	// user can call it for a paradigm for which it doesn't make sense e.g Avoidance
 			fclose(tafp);
+		if(dfp != NULL)		// 27.12.26 close these after all the trials are done, not after the first one
+			fclose(dfp);
+		if(zafp != NULL)
+			fclose(zafp);
+		free((void *)I);
 
 		if(FileInfo[i].NFiles > 1)
 			i+= (FileInfo[i].NFiles - 1);	// only increment by the additional files in the list
 	}
 
+	// none of the files had data so there are no headings
+	for(NullEntry = 0; NullEntry < NumberOfNullEntries; NullEntry++)
+		PrintNullTableEntry(tbl, &(FileInfo[NullEntries[NullEntry]]), TableTabs);
+	free((void *)NullEntries);
+
 	fclose(sfp);
 	fclose(tbl);
+	free((void *)Track);
 
 	return(1);
 }
@@ -629,9 +707,9 @@ void	PrintPlaceAvoidanceTextReport(FILE *p, MEASURES m, INFO I)
 	fprintf(p, "Average [sd]:                       \t%0.2f [%0.2f]\n", m.Annular.Avg, m.Annular.SD);
 	fprintf(p, "Skewness and Kurtosis:              \t%0.2f %0.2f\n", (float)(m.Annular.Skewness), (float)(m.Annular.Kurtosis));
 	fprintf(p, "Minimum non-zero value [0-1]:       \t%0.4f\n", m.Annular.MinNonZero);
-	fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MinNonZeroBin));
+	fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MinNonZeroBin));
 	fprintf(p, "Maximum value [0-1]:                \t%0.4f\n", m.Annular.Max);
-	fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MaxBin));
+	fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MaxBin));
 
 	fprintf(p, "\t\t********************************\n\n");
 	return;
@@ -687,9 +765,9 @@ void	PrintPlacePreferenceTextReport(FILE *p, MEASURES m, INFO I)
 	// fprintf(p, "Average [sd]:                       \t%0.2f [%0.2f]\n", m.Annular.Avg, m.Annular.SD);
 	// fprintf(p, "Skewness and Kurtosis:              \t%0.2f %0.2f\n", (float)(m.Annular.Skewness), (float)(m.Annular.Kurtosis));
 	// fprintf(p, "Minimum non-zero value [0-1]:       \t%0.4f\n", m.Annular.MinNonZero);
-	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MinNonZeroBin));
+	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MinNonZeroBin));
 	// fprintf(p, "Maximum value [0-1]:                \t%0.4f\n", m.Annular.Max);
-	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MaxBin));
+	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MaxBin));
 
 	fprintf(p, "\t\t********************************\n\n");
 	return;
@@ -740,9 +818,9 @@ void	PrintWatermazeTextReport(FILE *p, MEASURES m, INFO I)
 	// fprintf(p, "Average [sd]:                       \t%0.2f [%0.2f]\n", m.Annular.Avg, m.Annular.SD);
 	// fprintf(p, "Skewness and Kurtosis:              \t%0.2f %0.2f\n", (float)(m.Annular.Skewness), (float)(m.Annular.Kurtosis));
 	// fprintf(p, "Minimum non-zero value [0-1]:       \t%0.4f\n", m.Annular.MinNonZero);
-	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MinNonZeroBin));
+	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MinNonZeroBin));
 	// fprintf(p, "Maximum value [0-1]:                \t%0.4f\n", m.Annular.Max);
-	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MaxBin));
+	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MaxBin));
 
 	fprintf(p, "\t\t********************************\n\n");
 	return;
@@ -1738,7 +1816,10 @@ void ZoneAnalysis(TRACK *Track, INFO *I, MEASURES *m, int frame, OPTIONS Options
 
                	MakeAvoidSectorMap(&ReinforcedMap, *I, Sector);
 
-		PA_TimeBasedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, &ZAm, frame);
+		if(Options.IgnoreOnlineState)
+			PA_SimulatedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, &ZAm, frame);
+		else
+			PA_TimeBasedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, &ZAm, frame);
 
 		if(ThisAng == 0.0){
 			m->EntrancesTARG = ZAm.Entrances;

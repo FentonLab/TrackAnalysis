@@ -1,3 +1,4 @@
+#include	<ctype.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include "Track.h"
@@ -5,13 +6,52 @@
 #include "strcasestr.h"
 #endif
 
+static int	CloseTrack(FILE *fp, float **Data, int NumberOfSamps)
+{
+// 27.12.26 GetTrack could not get the data. Close the file and free the memory, otherwise a batch runs out of open files.
+	int	i;
+
+	fclose(fp);
+	if(Data != NULL){
+		for(i = 0; i < NumberOfSamps; i++)
+			free(Data[i]);
+		free(Data);
+	}
+	return(0);
+}
+
+static int	ReadDataLine(char *Line, float *Data, int NumberOfParameters)
+{
+// 28.12.26 Read the values in a line of data and return how many were numbers.
+// A value that is not a number, like the * that Tracker uses for Flags, is 0. It was skipped using the width of the
+// previous value, which could go past the end of the line and crash, or misread the values that follow.
+	char	*p = Line, *End;
+	int	i, vals = 0;
+
+	for(i = 0; i < NumberOfParameters; i++){
+		while(isspace((unsigned char)*p))
+			p++;
+		if(*p == '\0')
+			break;
+		Data[i] = (float)strtod(p, &End);
+		if(End != p){
+			vals++;
+			p = End;
+		}else{
+			while(*p && !isspace((unsigned char)*p))
+				p++;
+		}
+	}
+	return(vals);
+}
+
 int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TRACK **Track, INFO *Info, int Frame, OPTIONS Options)
 {
-	char	File[256], Line[256];
+	char	File[MAX_PATH_LENGTH], Line[256];
 	FILE	*fp;
 	TRACK	*t;
 	long	DataStartOffset	= 0, FirstEligibleSampleOffset;
-	int	FileNumber,	i, Time, FileSample, DataSample;
+	int	FileNumber,	i, Time, FileSample, DataSample, FirstDataSample;
 	int	LastTime, LastTimeInPreviousFile;
 	float	**Data;
 	int	iFrameCount, iTime, iX,	iY, iX2, iY2, iAngle, iSectors,	iState,	iFeeder, iCurrent, iMotor, iFlags, iFrameInfo;
@@ -33,7 +73,10 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 	        // set fp to start of next trial data
 	        // because ReadHeader looks for the data starting at fp
 		// this info was set in the last call of GetTrack
-       		// fseek(fp, FileInfo->DataEndOffset, SEEK_SET);
+		// 27.12.26 only for a single file that is organized as trials. Concatenated files are each read from the start.
+		// Without this the first trial was analysed again and again without end.
+		if(FileInfo->NFiles == 1)
+			fseek(fp, FileInfo->DataEndOffset, SEEK_SET);
 
 		DataStartOffset	= ReadHeader(fp, Info, &PI);
 
@@ -43,18 +86,20 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 			Data = (float **)calloc((size_t)Info->NumberOfSamps, sizeof(float *));
 			if (Data == NULL){
 				fprintf(MyStdOut, "Cannot allocate memory for the data\n");
-				return(0);
+				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 			for(i =	0; i < Info->NumberOfSamps; i++){
-				Data[i]	= (float *)calloc((size_t)Info->FileParameters, sizeof(float));
+				// 27.12.26 allow for the most columns because the next concatenated file can have more. + 1 because a missing Flag shifts the values
+				Data[i]	= (float *)calloc((size_t)(MAX_NUMBER_OF_FORMAT_PARAMETERS + 1), sizeof(float));
 				if(Data[i] == NULL){
 					fprintf(MyStdOut, "Cannot allocate memory for the data\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}
 		}
 
 		FirstEligibleSampleOffset = ftell(fp);
+		FirstDataSample = DataSample;
 		
 		// Initialize indices to the data
 		iFrameCount = -1;
@@ -81,28 +126,28 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 					iFrameCount = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of FrameCount in	GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if(PI.msTimeStamp	== i){
 				if(iTime == -1)
 					iTime =	i;
 				else{ 
 					fprintf(MyStdErr,"Duplicate assignment of msTimeStamp in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.RoomX == i){
 				if(iX == -1)
 					iX = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of X in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.RoomY == i){
 				if(iY == -1)
 					iY = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Y in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.ArenaX == i){
 				if(iX == -1)
@@ -111,7 +156,7 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 					iX2 = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of X/X2 in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.ArenaY == i){
 				if(iY == -1)
@@ -120,114 +165,125 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 					iY2 = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Y/Y2 in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.Sectors ==	i){
 				if(iSectors == -1)
 					iSectors = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Sectors in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.Flags == i){
 				if(iFlags == -1)
 					iFlags = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Flags	in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.CurrentLevel == i){
 				if(iCurrent == -1)
 					iCurrent = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Current in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.FeederState == i){
 				if(iFeeder == -1)
 					iFeeder	= i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Feeder in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.MotorState	== i){
 				if(iMotor == -1)
 					iMotor = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of Motor in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.FrameInfo == i){
 				if(iFrameInfo == -1)
 					iFrameInfo = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of FrameInfo in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.State == i){
 				if(iState == -1)
 					iState = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of State in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.AvoidanceState == i){
 				if(iState == -1)
 					iState = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of State	in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.PreferenceState ==	i){
 				if(iState == -1)
 					iState = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of State	in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else if (PI.DecideState == i){
 				if(iState == -1)
 					iState = i;
 				else{
 					fprintf(MyStdErr,"Duplicate assignment of State	in GetTrack\n");
-					return(0);
+					return(CloseTrack(fp, Data, Info->NumberOfSamps));
 				}
 			}else
 			   fprintf(MyStdErr,"\nWarning:	Did not assign parameter in column %d to a variable", i+1);
 		}
 
+		// 28.12.26 In FGX preference files FeederState has the same codes as State in later files
+		if((iState == -1) && ((Info->ParadigmType == PLACE_PREFERENCE) || (Info->ParadigmType == WATER_MAZE)))
+			iState = iFeeder;
+
+		// DTtracker files can have Room and Arena positions. Use the ones for the frame that is being analysed
+		if((Frame == ARENA_FRAME) && (iX2 != -1) && (iY2 != -1)){
+			iX = iX2;
+			iY = iY2;
+		}
+
 		// Check whether the miminimum necessary info is available
+		// 28.12.26 Sectors is found from the position if it is missing. FeederState and FrameInfo are not used in the analysis
 		if(Info->ParadigmType == TRACKER){
 			// if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iFrameInfo == -1)){
 			if((iTime == -1) || (iX	== -1) || (iY == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n",	Info->Paradigm);
-				return(0);
+				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}	
 		if(Info->ParadigmType == PLACE_AVOIDANCE){
 		//	if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iSectors == -1) || (iCurrent == -1) ||	(iState	== -1) || (iFrameInfo == -1)){
-			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iSectors == -1) || (iState == -1) || (iFrameInfo == -1)){
+			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n",	Info->Paradigm);
-				return(0);
+				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}	
 		if(Info->ParadigmType == PLACE_PREFERENCE){
-			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iSectors == -1) || (iFeeder ==	-1) || (iState == -1) || (iFrameInfo ==	-1)){
+			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n", Info->Paradigm);
-				return(0);
+				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}	
 		if(Info->ParadigmType == WATER_MAZE){
-			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1) || (iFrameInfo == -1)){
+			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n",	Info->Paradigm);
-				return(0);
+				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}
 
 		if(Info->ParadigmType == OPEN_FIELD){
 			if((iTime == -1) || (iX	== -1) || (iY == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n",	Info->Paradigm);
-				return(0);
+				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}	
 		
@@ -244,12 +300,13 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 		FileSample = 0;	// indexes data samples in the file whereas DataSample indexes data samples in memory
 		while(1){
 			while (strlen(GetLine(fp, Line)) <= 2); // account for the newline and line feed chars
-			for(i =	0, vals = 0, LineIndex = 0; i < Info->FileParameters; i++){
-				vals += sscanf(Line+LineIndex, "%f%n", &(Data[DataSample][i]), &n);
-				// Although vals can count if a value was missing, it is of no consequence
-				LineIndex += n;
-			}
+			vals = ReadDataLine(Line, Data[DataSample], Info->FileParameters);
 			if((long)(Data[DataSample][iTime]) >= FileInfo->StartTime[FileNumber]){
+				// 27.12.26 the first sample of a concatenated file also continues from the time of the previous file
+				// also when its time is 0, which is where some versions of Tracker start
+				if(Data[DataSample][iTime] || FileNumber)
+					Data[DataSample][iTime] += LastTimeInPreviousFile;
+				LastTime = (long)Data[DataSample][iTime];
 				FileSample++;
 				DataSample++; // advance index to the next data sample
 				break;
@@ -258,15 +315,13 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 		// fill	in the Data array
 		if(!FileSample){
 			fprintf(MyStdErr,"There are no data with timestamps after the analysis start time of %d\n", (int)(FileInfo->StartTime[FileNumber]/1000));
-			return -1;
+			return(CloseTrack(fp, Data, Info->NumberOfSamps));
 		}
 		for(; FileSample < FileInfo->NSamples[FileNumber]; FileSample++, DataSample++){
 //		for(; DataSample < Info->NumberOfSamps; FileSample, DataSample++){
 			while (strlen(GetLine(fp, Line)) <= 2); // account for the newline and line feed chars after
-			for(i =	0, vals = 0, LineIndex = 0; i < Info->FileParameters; i++){
-				vals += sscanf(Line+LineIndex, "%f%n", &(Data[DataSample][i]), &n);
-				LineIndex += n;
-			}
+			vals = ReadDataLine(Line, Data[DataSample], Info->FileParameters);
+			i = Info->FileParameters;
 //HERE IS THE ISSUE
 			if(vals < (i-1)){ // If a value was missed it was because the Flag was not defined in this sample
 printf("HERE IS THE ISSUE vals=%d FileParameters=%d i=%d\n", vals, Info->FileParameters, i);
@@ -291,28 +346,31 @@ printf("HERE IS THE ISSUE vals=%d FileParameters=%d i=%d\n", vals, Info->FilePar
 
 		fclose(fp);
 		LastTimeInPreviousFile = LastTime + POSITION_SAMPLING_INTERVAL;	 // add	time for one sample
-	}
 
-	for(DataSample = 0; DataSample < Info->NumberOfSamps; DataSample++){
-		if(iFrameCount != -1) t[DataSample].framecount = (long)Data[DataSample][iFrameCount];
-		if(iTime != -1) t[DataSample].time = (long)Data[DataSample][iTime];
-		if(iX != -1) t[DataSample].x = (long)Data[DataSample][iX];
-		if(iY != -1) t[DataSample].y = (long)Data[DataSample][iY];
-		if(iX2 != -1) t[DataSample].x2 = (long)Data[DataSample][iX2];
-		if(iY2 != -1) t[DataSample].y2 = (long)Data[DataSample][iY2];
-		if(iAngle != -1) t[DataSample].angle = (long)Data[DataSample][iAngle];
-		if(iSectors != -1) t[DataSample].Sector = (long)Data[DataSample][iSectors];
-		if(iState != -1){
-			t[DataSample].State	= (long)Data[DataSample][iState];
-			t[DataSample].event	= (long)Data[DataSample][iState];	// for backward	compatability
+		// 27.12.26 do this for each file because concatenated files can have their columns in a different order
+		memset(t + FirstDataSample, 0, (size_t)(DataSample - FirstDataSample) * sizeof(TRACK));
+		for(i = FirstDataSample; i < DataSample; i++){
+			if(iFrameCount != -1) t[i].framecount = (long)Data[i][iFrameCount];
+			if(iTime != -1) t[i].time = (long)Data[i][iTime];
+			if(iX != -1) t[i].x = (long)Data[i][iX];
+			if(iY != -1) t[i].y = (long)Data[i][iY];
+			if(iX2 != -1) t[i].x2 = (long)Data[i][iX2];
+			if(iY2 != -1) t[i].y2 = (long)Data[i][iY2];
+			if(iAngle != -1) t[i].angle = (long)Data[i][iAngle];
+			t[i].Sector = (iSectors != -1) ? (long)Data[i][iSectors]: SECTOR_NOT_RECORDED;
+			if(iState != -1){
+				t[i].State	= (long)Data[i][iState];
+				t[i].event	= (long)Data[i][iState];	// for backward	compatability
+			}
+			if(iFeeder != -1) t[i].Feeder = (long)Data[i][iFeeder];
+			if(iMotor != -1) t[i].Motor = (long)Data[i][iMotor];
+			if(iCurrent != -1) t[i].ShockLevel	= (long)Data[i][iCurrent];
+			if(iFlags != -1) t[i].Flag	= (long)Data[i][iFlags];
+			if(iFrameInfo != -1) t[i].FrameInfo = (long)Data[i][iFrameInfo];
+
 		}
-		if(iFeeder != -1) t[DataSample].Feeder = (long)Data[DataSample][iFeeder];
-		if(iMotor != -1) t[DataSample].Motor = (long)Data[DataSample][iMotor];
-		if(iCurrent != -1) t[DataSample].ShockLevel	= (long)Data[DataSample][iCurrent];
-		if(iFlags != -1) t[DataSample].Flag	= (long)Data[DataSample][iFlags];
-		if(iFrameInfo != -1) t[DataSample].FrameInfo = (long)Data[DataSample][iFrameInfo];
-
 	}
+
 	// Make sure the x,y samples are good numbers between 0 and 255
 	for(DataSample = 0;	DataSample < Info->NumberOfSamps; DataSample++){
 		if((t[DataSample].x > MAXIMUM_COORDINATE) || (t[DataSample].x < 0)) t[DataSample].x = 0;
@@ -341,7 +399,7 @@ printf("HERE IS THE ISSUE vals=%d FileParameters=%d i=%d\n", vals, Info->FilePar
 
 int	GetTrackSize(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, INFO *Info, int Frame)
 {
-	char	File[256], Line[256], string[256];
+	char	File[MAX_PATH_LENGTH], Line[256], string[256];
 	FILE	*fp;
 	long	DataStartOffset = 0, DataOffset;
 	int	FileNumber, NumberOfSamples, dummy, FrameNumber, Time;
@@ -415,7 +473,8 @@ int	GetTrackSize(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo
 
 			// to check for start of a new trial and to tolerate blank lines in unix and dos formats
 			if(sscanf(Line, "%d", &dummy) != 1){
-				sscanf(Line, "%s", &string);
+				string[0] = '\0';
+				sscanf(Line, "%s", string);
 				if(!strcmp(string, "%%BEGIN_HEADER"))
 					break;
 				else
@@ -424,6 +483,7 @@ int	GetTrackSize(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo
 			if(sscanf(Line, "%d%d", &FrameNumber, &Time) != 2){
 				fprintf(MyStdOut,"\nExpected FrameNumber and Time data not present. File corrupted.\n");
 				fprintf(MyStdOut,"Data line %d. Corrupt data to read are: %s\n", NumberOfSamples, Line);
+				fclose(fp);
 				return(0);
 			}
 			if(Time >= FileInfo->StartTime[FileNumber]){
@@ -439,6 +499,7 @@ int	GetTrackSize(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo
 
 		if(!NumberOfSamples){
 			fprintf(MyStdOut, "\nData file does not have samples with time stamps in the range you selected ([%d %d])\n", (int)(FileInfo->StartTime[FileNumber]/1000), (int)(FileInfo->StopTime[FileNumber]/1000));
+			fclose(fp);
 			return(0);
 		}
 		fclose(fp);
@@ -466,8 +527,10 @@ int	GetNextTrackSize(FILEINFO *FileInfo, INFO *Info, int FileNumber)
 
 	DataStartOffset = ReadNextHeader(fp, Info, &PI);
 
-	if(DataStartOffset == 0) // no data to read
+	if(DataStartOffset == 0){ // no data to read
+		fclose(fp);	// 27.12.26 this was left open for every data file, so large batches failed
 		return 0;
+	}
 
 	fseek(fp, DataStartOffset, SEEK_SET);
 
@@ -479,7 +542,8 @@ int	GetNextTrackSize(FILEINFO *FileInfo, INFO *Info, int FileNumber)
 
 		// to check for start of a new trial and to tolerate blank lines in unix and dos formats
 		if(sscanf(Line, "%d", &dummy) != 1){
-			sscanf(Line, "%s", &string);
+			string[0] = '\0';
+			sscanf(Line, "%s", string);
 			if(!strcmp(string, "%%BEGIN_HEADER"))
 				break;
 			else
@@ -489,6 +553,7 @@ int	GetNextTrackSize(FILEINFO *FileInfo, INFO *Info, int FileNumber)
 		if(sscanf(Line, "%d%d", &FrameNumber, &Time) != 2){
 			fprintf(MyStdOut,"\nExpected FrameNumber and Time data not present. File corrupted.\n");
 			fprintf(MyStdOut,"Data line %d. Corrupt data to read are: %s\n", NumberOfSamples, Line);
+			fclose(fp);
 			return(0);
 		}
 
@@ -505,8 +570,10 @@ int	GetNextTrackSize(FILEINFO *FileInfo, INFO *Info, int FileNumber)
 	// FileInfo->DataEndOffset = DataOffset;
 
 	Info->NumberOfSamps = NumberOfSamples;
+	FileInfo->NSamples[FileNumber] = NumberOfSamples;	// 27.12.26 GetTrack needs the number of samples in this trial
 	if(!NumberOfSamples){
 		fprintf(MyStdOut, "\nData file does not have samples with time stamps in the range you selected ([%d %d])\n", (int)(FileInfo->StartTime[FileNumber]/1000), (int)(FileInfo->StopTime[FileNumber]/1000));
+                fclose(fp);
                 return(0);
         }
 	fclose(fp);
@@ -515,8 +582,8 @@ int	GetNextTrackSize(FILEINFO *FileInfo, INFO *Info, int FileNumber)
 
 void FilterTrack(TRACK **Track, INFO *Info){
 	int		i, Sample, FirstGoodSample, LastGoodSample, PreviousSampleGood;
-	int		dTimeStep_ms, temp;
-	double	dTime_ms, dDist_pix, dDist_x, dDist_y;
+	int		dTimeStep_ms;
+	double	dTime_ms, dDist_pix, dDist_x, dDist_y, Fraction;
 	TRACK	*t;
 
 	t = *Track;
@@ -568,23 +635,18 @@ void FilterTrack(TRACK **Track, INFO *Info){
 				if ((dDist_pix / Info->PixelsPerCM) < DISTANCE_TOO_FAR_TO_INTERPOLATE_CM) {
 					// o.k. to interpolate so do it
 
-					dDist_x /= dTime_ms;
-					dDist_y /= dTime_ms;
 					dTimeStep_ms = (int)(dTime_ms / (Sample - LastGoodSample));
 
+					// 27.12.26 Interpolate from the last good sample and round once per sample.
+					// Rounding each step and accumulating it lost movements of less than 1 pixel per sample.
 					for (i = LastGoodSample + 1; i < Sample; i++){
 						if(!t[i].time)
 							t[i].time = t[i-1].time + dTimeStep_ms;
-						dTime_ms = t[i].time - t[i-1].time;
-						temp = t[i].x;
-						t[i].x = t[i-1].x + (int)(dDist_x * dTime_ms + 0.5);
-						if(t[i].x > 255)
-							t[i].x = temp;
-
-						temp = t[i].y;
-						t[i].y = t[i-1].y + (int)(dDist_y * dTime_ms + 0.5);
-						if(t[i].y > 255)
-							t[i].y = temp;
+						Fraction = (double)(t[i].time - t[LastGoodSample].time) / dTime_ms;
+						if((Fraction < 0.0) || (Fraction > 1.0))	// the time stamp is wrong so leave this as a missed sample
+							continue;
+						t[i].x = t[LastGoodSample].x + (int)floor(dDist_x * Fraction + 0.5);
+						t[i].y = t[LastGoodSample].y + (int)floor(dDist_y * Fraction + 0.5);
 					}
 					PreviousSampleGood = 1;
 				}
@@ -613,6 +675,8 @@ void ExcludeFirstNoDetects(TRACK **Track, INFO *Info){
 		if(t[FirstGoodSample].x  || t[FirstGoodSample].y){ // find a good sample
 			GoodSamps = 0;
 			for(i = 0; i < NUMBER_OF_SAMPLES_TO_CHECK; i++){
+				if((FirstGoodSample + i) >= Info->NumberOfSamps)	// 28.12.26 do not read past the last sample
+					break;
 				GoodSamps += (t[FirstGoodSample + i].x  || t[FirstGoodSample + i].y); // sum good samples
 			}
 			if(GoodSamps >= MinimumGoodSamples)

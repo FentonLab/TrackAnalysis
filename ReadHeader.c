@@ -94,7 +94,7 @@ long	ReadHeader(FILE *fp, INFO *I, PARAMETER_INDEX *PI)
 		HeaderEnd = ReadHeaderFGX(fp, I, HeaderStart, PI);
 	}else if(!strcmp(KeyWordString, DTTRACKER_HEADER_TYPE)){
 		I->FileFormat = DTtracker_FORMAT;
-		HeaderEnd = ReadHeaderDTtracker(fp, I, HeaderStart);
+		HeaderEnd = ReadHeaderDTtracker(fp, I, HeaderStart, PI);
 	}else if(GetTrackerVersion(fp, I, HeaderStart) == ITRACK_FORMAT){ // Itrack has a line in the Header that indicates the tracker type
 		I->FileFormat = ITRACK_FORMAT;
 		HeaderEnd = ReadHeaderITrack(fp, I, HeaderStart, PI);
@@ -169,7 +169,7 @@ long	ReadNextHeader(FILE *fp, INFO *I, PARAMETER_INDEX *PI)
 		HeaderEnd = ReadHeaderFGX(fp, I, HeaderStart, PI);
 	}else if(!strcmp(KeyWordString, DTTRACKER_HEADER_TYPE)){
 		I->FileFormat = DTtracker_FORMAT;
-		HeaderEnd = ReadHeaderDTtracker(fp, I, HeaderStart);
+		HeaderEnd = ReadHeaderDTtracker(fp, I, HeaderStart, PI);
 	}else if(GetTrackerVersion(fp, I, HeaderStart) == ITRACK_FORMAT){ // Itrack has a line in the Header that indicates the tracker type
 		I->FileFormat = ITRACK_FORMAT;
 		HeaderEnd = ReadHeaderITrack(fp, I, HeaderStart, PI);
@@ -199,9 +199,9 @@ long	ReadNextHeader(FILE *fp, INFO *I, PARAMETER_INDEX *PI)
 int	GetTrackerVersion(FILE *fp, INFO *I, long HeaderStart)
 {
 	char	KeyWordString[256], Encoding[512], TrackerVersion[256], VersionText[256], ReleaseText[256], ReleaseDate[12], **Parameters = NULL;
-	int		Type, NumberOfParameters;
+	int		Type, NumberOfParameters, i;
 	long	SectionStart;
-	float	VersionNumber;
+	float	VersionNumber = 0.0;
 
 	SectionStart = FindSection(fp, HeaderStart, "SETUP_INFORMATION");
 	if(SectionStart){
@@ -221,8 +221,14 @@ int	GetTrackerVersion(FILE *fp, INFO *I, long HeaderStart)
 				}
 				if(NumberOfParameters >= 5){
 					sscanf(Parameters[0],"%s", TrackerVersion);
-					sscanf(Parameters[2],"%f", &VersionNumber);
-					sscanf(Parameters[4],"%s", ReleaseDate);
+					// The version is the first number. Some headers have an extra word before it: iTrack test version 1.03 release 24.4.2003
+					for(i = 1; i < NumberOfParameters; i++){
+						if(sscanf(Parameters[i],"%f", &VersionNumber) == 1)
+							break;
+					}
+					// The release date is the last parameter
+					ReleaseDate[0] = '\0';
+					sscanf(Parameters[NumberOfParameters - 1],"%11s", ReleaseDate);
 					I->FileFormatVersion = VersionNumber;
 					strcpy(I->FileFormatReleaseDate, ReleaseDate);
 					if(!strcmp(TrackerVersion, ITRACK_HEADER_TYPE)){
@@ -1867,8 +1873,7 @@ long	ReadHeaderFGX(FILE *fp, INFO *I, long HeaderStart, PARAMETER_INDEX *PI)
 				// Feeder Mode is not necessary to determine for water maze experiments
                                	if(!FindKeyWord(fp, SectionStart, FEEDER_MODE_LABEL, KeyWordString, Encoding)){
 					if(!I->Options.Watermaze){
-                                       		fprintf(MyStdOut,"\nCan't find keyWord (%s). Potentially wrong File Format. ", FEEDER_MODE_LABEL);
-                                       		return (0);
+						I->Feeder[0].Mode = POSITION_MODE;	// 28.12.26 some FGX 1.3 files do not have it. The target is a position
 					}
                                }else{ 
                                		Type = GetType(KeyWordString);
@@ -1998,7 +2003,7 @@ long	ReadHeaderFGX(FILE *fp, INFO *I, long HeaderStart, PARAMETER_INDEX *PI)
 	return(HeaderEnd);
 }
 
-long	ReadHeaderDTtracker(FILE *fp, INFO *I, long HeaderStart)
+long	ReadHeaderDTtracker(FILE *fp, INFO *I, long HeaderStart, PARAMETER_INDEX *PI)
 {
 	long    Offset, HeaderEnd, SectionStart;
         char    KeyWordString[256], Encoding[512], **Parameters;
@@ -2320,6 +2325,7 @@ long	ReadHeaderDTtracker(FILE *fp, INFO *I, long HeaderStart)
                         }
         
                         I->FileParameters = NumberOfParameters;
+			GetParameterIndex(Parameters, NumberOfParameters, PI);	// 28.12.26 the columns were not set for DTtracker
                         switch (NumberOfParameters){
 			case 5:
 				if(strcmp("FrameCount", Parameters[0]) != 0){
@@ -2591,6 +2597,7 @@ int	i;
 	PI->ArenaY = -1;
 	PI->Angle = -1;
 	PI->Sectors = -1;
+	PI->State = -1;
 	PI->AvoidanceState = -1;
 	PI->PreferenceState = -1;
 	PI->DecideState = -1;
@@ -2605,9 +2612,9 @@ int	i;
 			PI->FrameCount = i;
 		else if(!strcmp(Params[i], "1msTimeStamp"))
 			PI->msTimeStamp = i;
-		else if(!strcmp(Params[i],"RoomX"))
+		else if(!strcmp(Params[i],"RoomX") || !strcmp(Params[i],"RedX"))	// RedX is used by DTtracker
 			PI->RoomX = i;
-		else if(!strcmp(Params[i],"RoomY"))
+		else if(!strcmp(Params[i],"RoomY") || !strcmp(Params[i],"RedY"))
 			PI->RoomY = i;
 		else if(!strcmp(Params[i],"ArenaX"))
 			PI->ArenaX = i;
@@ -2615,7 +2622,7 @@ int	i;
 			PI->ArenaY = i;
 		else if(!strcmp(Params[i],"Angle"))
 			PI->Angle = i;
-		else if(!strcmp(Params[i],"Sectors"))
+		else if(!strcmp(Params[i],"Sectors") || !strcmp(Params[i],"FeederSector"))	// FeederSector is used by FGX, 1 is inside
 			PI->Sectors = i;
 		else if(!strcmp(Params[i],"State"))
 			PI->State = i;
@@ -2635,7 +2642,7 @@ int	i;
 			PI->Flags = i;
 		else if(!strcmp(Params[i],"MotorState"))
 			PI->MotorState = i;
-		else if(!strcmp(Params[i],"FeederState"))
+		else if(!strcmp(Params[i],"FeederState") || !strcmp(Params[i],"Feeder"))	// Feeder is used by FGX
 			PI->FeederState = i;
 		else
 			fprintf(MyStdErr, "\nWarning: Parameter %s not matched while parsing the Record Format Header.\n", Params[i]);

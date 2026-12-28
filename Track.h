@@ -13,7 +13,7 @@
 #define UNIX_MACHINE
 // #define WINDOWS_MACHINE
 
-#define TRACKANALYSIS_VERSION	"TrackAnalysis Version 2.52\nRelease date 21.03.2014\n"
+#define TRACKANALYSIS_VERSION	"TrackAnalysis Version 2.53\nRelease date 28.12.2026\n"
 
 #define MyStdErr	stderr
 #define MyStdOut	stdout
@@ -63,6 +63,13 @@
 #define MAXIMUM_COORDINATE		255
 #define TRACKER_XY_RESOLUTION		256
 #define MAX_FILES_TO_CONCATENATE	10
+#define MAX_NUMBER_OF_FORMAT_PARAMETERS	20	// 27.12.26 the same as in ReadHeader.c. GetTrack needs it too
+// 27.12.26 the lengths of file names were 50 and 256 so long names crashed the program
+#define MAX_NAME_LENGTH			256	// the longest file name, operating systems allow 255 characters
+#define MAX_DIR_LENGTH			1024	// the longest path to the DATfiles and Output directories
+#define MAX_PATH_LENGTH			(MAX_DIR_LENGTH + MAX_NAME_LENGTH + 64)	// + directory name, start-stop times and suffix
+#define MAX_COMPOSITE_LENGTH		(MAX_FILES_TO_CONCATENATE * (MAX_NAME_LENGTH + 1) + 64)	// names of concatenated files
+#define MAX_LINE_LENGTH			(MAX_FILES_TO_CONCATENATE * (MAX_PATH_LENGTH + 64))	// a line of the list of files
 #define POSITION_SAMPLING_INTERVAL 	100 // in ms
 
 // Commandline options
@@ -156,6 +163,7 @@
 #define	ROOM_SECTOR				1
 #define	ARENA_SECTOR				2
 #define	ROOM_AND_ARENA_SECTOR			3
+#define	SECTOR_NOT_RECORDED			-1	// 28.12.26 the file does not have a Sectors column
 
 // Analysis Parameters
 #define	DEFAULT_SAMPLING_INTERVAL	1000 // 1 sec in ms
@@ -217,15 +225,15 @@ typedef struct {
 } OPTIONS;
 
 typedef struct {
-	char 	dat[256];
-	char 	lst[256];
-	char	ps[256];
-	char	tbl[256];
-	char	sum[256];
-	char	ta[256];
-	char	tms[256];
-	char	map[256];
-	char	za[256];
+	char 	dat[MAX_PATH_LENGTH];
+	char 	lst[MAX_PATH_LENGTH];
+	char	ps[MAX_PATH_LENGTH];
+	char	tbl[MAX_PATH_LENGTH];
+	char	sum[MAX_PATH_LENGTH];
+	char	ta[MAX_PATH_LENGTH];
+	char	tms[MAX_PATH_LENGTH];
+	char	map[MAX_PATH_LENGTH];
+	char	za[MAX_PATH_LENGTH];
 }DIR_PATH;
 
 typedef struct {
@@ -233,15 +241,15 @@ typedef struct {
 	int		NSamples[MAX_FILES_TO_CONCATENATE];
 	int		StartTime[MAX_FILES_TO_CONCATENATE];
 	int		StopTime[MAX_FILES_TO_CONCATENATE];
-	char	PSFileName[256];
-	char    TAFileName[256];
-	char    TMSFileName[256];
-	char    ZAFileName[256];
-	char    MAPFileName[256];
-	char	CompositeFileName[256];
-	char	FilePath[256];
-	char	FullFileName[MAX_FILES_TO_CONCATENATE][256];
-	char	ShortFileName[MAX_FILES_TO_CONCATENATE][256];
+	char	PSFileName[MAX_PATH_LENGTH];
+	char    TAFileName[MAX_PATH_LENGTH];
+	char    TMSFileName[MAX_PATH_LENGTH];
+	char    ZAFileName[MAX_PATH_LENGTH];
+	char    MAPFileName[MAX_PATH_LENGTH];
+	char	CompositeFileName[MAX_NAME_LENGTH + 64];
+	char	FilePath[MAX_PATH_LENGTH];
+	char	FullFileName[MAX_FILES_TO_CONCATENATE][MAX_PATH_LENGTH];
+	char	ShortFileName[MAX_FILES_TO_CONCATENATE][MAX_NAME_LENGTH];
 	char	FileFrameName[MAX_FILES_TO_CONCATENATE][10];
 	char	FileNameSuffix[MAX_FILES_TO_CONCATENATE][10];
 	int	FileFormat;
@@ -409,7 +417,7 @@ typedef struct {
 }OFIELD;
 
 typedef struct {
-	char	FileName[50];
+	char	FileName[MAX_COMPOSITE_LENGTH];
 	char	FrameName[50];
 	int	frame;
 	double	PathLength;
@@ -539,7 +547,7 @@ long	ReadNextHeader(FILE *, INFO *, PARAMETER_INDEX *);
 long	ReadHeaderTracker(FILE *, INFO *, long, PARAMETER_INDEX *);
 long	ReadHeaderITrack(FILE *, INFO *, long, PARAMETER_INDEX *);
 long	ReadHeaderFGX(FILE *, INFO *, long, PARAMETER_INDEX *);
-long	ReadHeaderDTtracker(FILE *, INFO *, long);
+long	ReadHeaderDTtracker(FILE *, INFO *, long, PARAMETER_INDEX *);
 long	FindNextHeaderStart(FILE *);
 long	FindHeaderStart(FILE *);
 long	FindHeaderEnd(FILE *);
@@ -566,6 +574,9 @@ void	PP_TimeBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEA
 void	PA_TimeBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
 void	PA_SampleBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
 void	PA_StateBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
+void	SetMissingSectors(TRACK *, int, INFO, unsigned char **, int);
+void	PA_SimulateStates(TRACK *, int, INFO, unsigned char **);
+void	PA_SimulatedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
 void	GetParameterIndex(char **, int, PARAMETER_INDEX *);
 
 void	CalculateDistanceFromShockZone(FILE *, TRACK *, int, int, INFO, unsigned char **);

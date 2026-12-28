@@ -227,13 +227,13 @@ int	main(int argc, char *argv[])
 int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Options)
 {
 	static 	char **DataFileNames;
-	static	char AnalysisPath[256];
+	static	char AnalysisPath[2 * MAX_LINE_LENGTH];
 	static	FILEINFO	*I;
-	static char	DATpath[256], OutputPath[256];
-	static NumberOfFiles;
+	static char	DATpath[2 * MAX_LINE_LENGTH], OutputPath[2 * MAX_LINE_LENGTH];
+	static int NumberOfFiles;
 		
-	char	TempFileName[256], DirString[10];
-	char	AnalysisName[256], AnalysisFile[512], pwd[256], Line[256];
+	char	TempFileName[MAX_LINE_LENGTH], DirString[10];
+	char	AnalysisName[MAX_NAME_LENGTH], AnalysisFile[MAX_PATH_LENGTH + MAX_NAME_LENGTH], pwd[4096], Line[MAX_LINE_LENGTH];
 	int		DirChar, LineIndex, Index, Start, Stop, i, file;
 
 	FILE	*fp;
@@ -243,6 +243,9 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
        	        for(i = 0; i < NumberOfFiles; i++)
        	        	free(DataFileNames[i]);
 		free(DataFileNames);
+		DataFileNames = NULL;
+		free(I);	// the file information for the previous analysis
+		I = NULL;
 		// DEBUGs("free DATA FILE NAMES")
 	}
 
@@ -278,10 +281,14 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
 	}
 	fprintf(MyStdOut, "SHORT CUT-> Hit enter to use %s:\t", pwd);
 
-	for(i = 0; i < 256; i++)
+	for(i = 0; i < (int)sizeof(AnalysisPath); i++)
 		AnalysisPath[i]='\0';
 
-	GetChars(AnalysisPath);
+	// 28.12.26 ask again after the instructions. The '?' was used as the path to the files
+	while((GetChars(AnalysisPath) != EOF) && (*AnalysisPath == '?')){
+		instruct();
+		fprintf(MyStdErr, "\n\nEnter the paths, or hit enter to use the current directory:\t");
+	}
 	if(*AnalysisPath == '\0'){
 		strcpy(DATpath, DEFAULT_ANALYSIS_PATH);
 		strcpy(OutputPath, DEFAULT_ANALYSIS_PATH);
@@ -298,6 +305,11 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
 		strcat(DATpath, DirString);
 	if(OutputPath[strlen(OutputPath) -1] != DirChar)
 		strcat(OutputPath, DirString);
+
+	if((strlen(DATpath) > MAX_DIR_LENGTH) || (strlen(OutputPath) > MAX_DIR_LENGTH)){
+		fprintf(MyStdOut, "The path to a directory is longer than %d characters. Quitting.\n", MAX_DIR_LENGTH);
+		return(0);
+	}
 
 	sprintf(DirPath->lst, "%s", DATpath);
 	sprintf(DirPath->dat, "%s%s%s", DATpath, DEFAULT_DATDIR, DirString);
@@ -329,8 +341,10 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
 		fprintf(MyStdErr, "[Explicitly name the Room and Arena Frame files (_Room or _Arena)\nor else priority is given to _Room]\n\n");
 		fprintf(MyStdErr, "\tAnalysis:  ");
 		GetChars(AnalysisName);
-		if(*AnalysisName == '?')
+		if(*AnalysisName == '?'){
 			instruct();
+			continue;	// 28.12.26 ask again
+		}
 		if(*AnalysisName == '\0')
 			break;
 
@@ -368,7 +382,7 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
 	}
 
 	for(i = 0; i < NumberOfFiles; i++)
-		DataFileNames[i] = (char *)calloc((size_t)256, sizeof(char));
+		DataFileNames[i] = (char *)calloc((size_t)MAX_PATH_LENGTH, sizeof(char));
 
 	I = (FILEINFO *)calloc((size_t)(NumberOfFiles + 1), sizeof(FILEINFO));
 	if(I == NULL){
@@ -401,6 +415,11 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
 				break;
 			}
 				
+			if(strlen(TempFileName) >= MAX_NAME_LENGTH){
+				fprintf(MyStdOut, "\nThis file name is longer than %d characters: %s\nQuitting.\n", MAX_NAME_LENGTH - 1, TempFileName);
+				fclose(fp);
+				return(0);
+			}
 			sprintf(DataFileNames[i + file],"%s%s", DirPath->dat, TempFileName);
 			strcpy(I[i].ShortFileName[file], TempFileName);
 
@@ -470,13 +489,13 @@ int	GetFileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Opti
 int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS Options)
 {
 	static 	char **DataFileNames;
-	static	char AnalysisPath[256];
+	static	char AnalysisPath[2 * MAX_LINE_LENGTH];
 	static	FILEINFO	*I;
-	static char	DATpath[256], OutputPath[256];
-	static NumberOfFiles;
+	static char	DATpath[2 * MAX_LINE_LENGTH], OutputPath[2 * MAX_LINE_LENGTH];
+	static int NumberOfFiles;
 		
-	char	TempFileName[256], FileName[256], *pFile, DirString[10];
-	char	AnalysisName[256], AnalysisFile[512], Line[256];
+	char	TempFileName[MAX_LINE_LENGTH], FileName[MAX_LINE_LENGTH], *pFile, DirString[10];
+	char	AnalysisName[MAX_NAME_LENGTH], AnalysisFile[MAX_PATH_LENGTH + MAX_NAME_LENGTH], Line[MAX_LINE_LENGTH];
 	int		LineIndex, Index, Start, Stop, i, file;
 	int	DirChar, length;
 
@@ -487,6 +506,9 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
        	        for(i = 0; i < NumberOfFiles; i++)
        	        	free(DataFileNames[i]);
 		free(DataFileNames);
+		DataFileNames = NULL;
+		free(I);	// the file information for the previous analysis
+		I = NULL;
 		// DEBUGs("free DATA FILE NAMES")
 	}
 
@@ -501,9 +523,9 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 
 	*OutputPath ='\0';
 
-	GetChars(OutputPath);
-	if(*OutputPath == '?'){
+	while((GetChars(OutputPath) != EOF) && (*OutputPath == '?')){	// 28.12.26 ask again after the instructions
 		instruct();
+		fprintf(MyStdErr, "\nEnter the path to the LSTfiles and the output directories\n");
 	}
 
 #ifdef UNIX_MACHINE
@@ -516,6 +538,11 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 
 	if(OutputPath[strlen(OutputPath) -1] != DirChar)
 		strcat(OutputPath, DirString);
+
+	if(strlen(OutputPath) > MAX_DIR_LENGTH){
+		fprintf(MyStdOut, "The path to a directory is longer than %d characters. Quitting.\n", MAX_DIR_LENGTH);
+		return(0);
+	}
 
 	sprintf(DirPath->lst, "%s%s%s", OutputPath, DEFAULT_LSTDIR, DirString);
 	sprintf(DirPath->tbl, "%s%s%s", OutputPath, DEFAULT_TBLDIR, DirString);
@@ -540,8 +567,10 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 		fprintf(MyStdErr, "\nEnter the .txt file listing the data files to analyse:\n");
 		fprintf(MyStdErr, "\tAnalysis:  ");
 		GetChars(AnalysisName);
-		if(*AnalysisName == '?')
+		if(*AnalysisName == '?'){
 			instruct();
+			continue;	// 28.12.26 ask again
+		}
 		if(*AnalysisName == '\0')
 			break;
 
@@ -580,7 +609,7 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 	}
 
 	for(i = 0; i < NumberOfFiles; i++){
-		DataFileNames[i] = (char *)calloc((size_t)256, sizeof(char));
+		DataFileNames[i] = (char *)calloc((size_t)MAX_PATH_LENGTH, sizeof(char));
 	}
 
 	I = (FILEINFO *)calloc((size_t)(NumberOfFiles + 1), sizeof(FILEINFO));
@@ -616,6 +645,11 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 				break;
 			}
 
+			if(strlen(FileName) >= MAX_PATH_LENGTH - 16){	// leave room for the frame name and suffix
+				fprintf(MyStdOut, "\nThe path to this file is too long: %s\nQuitting.\n", FileName);
+				fclose(fp);
+				return(0);
+			}
 			strcpy(DataFileNames[i + file], FileName); // store the full path
 			strcpy(I[i].FullFileName[file], FileName); // store the full path
 
@@ -627,8 +661,13 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 					break;
 			}
 			if(length)
-				strcpy(FileName, FileName+length+1);
+				memmove(FileName, FileName+length+1, strlen(FileName+length+1) + 1);	// the strings overlap
 
+			if(strlen(FileName) >= MAX_NAME_LENGTH){
+				fprintf(MyStdOut, "\nThis file name is longer than %d characters: %s\nQuitting.\n", MAX_NAME_LENGTH - 1, FileName);
+				fclose(fp);
+				return(0);
+			}
 			strcpy(I[i].ShortFileName[file], FileName); // store the short file name
 
             		// Construct PS and TA filenames: first remove the DATA FILE SUFFIX
@@ -690,7 +729,7 @@ int	GetBSGv1FileNames(DIR_PATH *DirPath, char ***F, FILEINFO **FileInfo, OPTIONS
 int	CountFilesInLine(char *Line){
 	int	LineIndex = 0, Index, Start, Stop;
 	int	NumberOfFiles = 0;
-	char	Filename[256];
+	char	Filename[MAX_LINE_LENGTH];
 
 	// format File1 [Start Stop] File2 [Start Stop] ... where subsequent files and start/stop indices are optional
 	// or
