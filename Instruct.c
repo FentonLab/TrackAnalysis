@@ -14,7 +14,24 @@ void	instruct()
 	fprintf(MyStdErr, "and  3. Seconds 100 to 1200 of file3 concatenated with all of file2.\n");
 	fprintf(MyStdErr, "file1 \n");
 	fprintf(MyStdErr, "file2 [0 600]\n");
-	fprintf(MyStdErr, "file3 [0 1200] file2\n\n");
+	fprintf(MyStdErr, "file3 [100 1200] file2\n\n");
+
+	fprintf(MyStdErr, "Hit any key to continue\n");
+	getchar();
+
+	fprintf(MyStdErr, "JOINING (CONCATENATING) FILES: WHICH PARAMETERS ARE USED\n");
+	fprintf(MyStdErr, "The LAST file on the line sets the experimental parameters for ALL of the files on that line.\n");
+	fprintf(MyStdErr, "These come from the header of the last file:\n");
+	fprintf(MyStdErr, "   the paradigm\n");
+	fprintf(MyStdErr, "   the shock zone (angle, width, inner and outer radius)\n");
+	fprintf(MyStdErr, "   the shock parameters (latency, duration, inter-shock interval, refractory)\n");
+	fprintf(MyStdErr, "   the resolution (pixels per cm), and the arena center and diameter\n");
+	fprintf(MyStdErr, "Parameters in the headers of the earlier files are NOT used for their own data.\n");
+	fprintf(MyStdErr, "If the last file has no shock zone then none of the joined data are analysed with a shock zone.\n");
+	fprintf(MyStdErr, "Only join files that have the same parameters. Otherwise analyse them on separate lines.\n");
+	fprintf(MyStdErr, "Each file keeps its own [start stop] times. Time continues from one file to the next.\n");
+	fprintf(MyStdErr, "If any file on the line is missing or can't be read then the whole line is skipped.\n");
+	fprintf(MyStdErr, "\n");
 
 	fprintf(MyStdErr, "Hit any key to continue\n");
 	getchar();
@@ -23,7 +40,11 @@ void	instruct()
 	fprintf(MyStdErr,	"AnalysisName.sum - A summary text file of each data file processed\n");
 	fprintf(MyStdErr, "AnalysisName.tbl - A tabular file to be directly imported to Excel.\n");
 	fprintf(MyStdErr, "DataFileName.ps  - A commercial software compatible Postscript graphics file.\n");
-	fprintf(MyStdErr, "The following 4 directories must be in the working directory:\n");
+	fprintf(MyStdErr, "\nSKIPPED FILES\n");
+	fprintf(MyStdErr, "If a data file is missing or can't be read the analysis is skipped, but it still has an entry\n");
+	fprintf(MyStdErr, "in the .tbl and .sum files. The name ends in -NoFile(s) and the columns in the .tbl file are empty.\n");
+
+	fprintf(MyStdErr, "\nThe following 4 directories must be in the working directory:\n");
 	fprintf(MyStdErr, "DATfiles, TBLfiles, SUMfiles, PSfiles\n");
 	fprintf(MyStdErr, "Data files MUST be in DATfiles.\n");
 	fprintf(MyStdErr, "\nTrackAnalysis will continue to develop. More analyses will be added.\n");
