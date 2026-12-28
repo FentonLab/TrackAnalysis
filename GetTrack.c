@@ -1,3 +1,4 @@
+#include	<ctype.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include "Track.h"
@@ -17,6 +18,31 @@ static int	CloseTrack(FILE *fp, float **Data, int NumberOfSamps)
 		free(Data);
 	}
 	return(0);
+}
+
+static int	ReadDataLine(char *Line, float *Data, int NumberOfParameters)
+{
+// 28.12.26 Read the values in a line of data and return how many were numbers.
+// A value that is not a number, like the * that Tracker uses for Flags, is 0. It was skipped using the width of the
+// previous value, which could go past the end of the line and crash, or misread the values that follow.
+	char	*p = Line, *End;
+	int	i, vals = 0;
+
+	for(i = 0; i < NumberOfParameters; i++){
+		while(isspace((unsigned char)*p))
+			p++;
+		if(*p == '\0')
+			break;
+		Data[i] = (float)strtod(p, &End);
+		if(End != p){
+			vals++;
+			p = End;
+		}else{
+			while(*p && !isspace((unsigned char)*p))
+				p++;
+		}
+	}
+	return(vals);
 }
 
 int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TRACK **Track, INFO *Info, int Frame, OPTIONS Options)
@@ -263,11 +289,7 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 		FileSample = 0;	// indexes data samples in the file whereas DataSample indexes data samples in memory
 		while(1){
 			while (strlen(GetLine(fp, Line)) <= 2); // account for the newline and line feed chars
-			for(i =	0, vals = 0, LineIndex = 0; i < Info->FileParameters; i++){
-				vals += sscanf(Line+LineIndex, "%f%n", &(Data[DataSample][i]), &n);
-				// Although vals can count if a value was missing, it is of no consequence
-				LineIndex += n;
-			}
+			vals = ReadDataLine(Line, Data[DataSample], Info->FileParameters);
 			if((long)(Data[DataSample][iTime]) >= FileInfo->StartTime[FileNumber]){
 				// 27.12.26 the first sample of a concatenated file also continues from the time of the previous file
 				// also when its time is 0, which is where some versions of Tracker start
@@ -287,10 +309,8 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 		for(; FileSample < FileInfo->NSamples[FileNumber]; FileSample++, DataSample++){
 //		for(; DataSample < Info->NumberOfSamps; FileSample, DataSample++){
 			while (strlen(GetLine(fp, Line)) <= 2); // account for the newline and line feed chars after
-			for(i =	0, vals = 0, LineIndex = 0; i < Info->FileParameters; i++){
-				vals += sscanf(Line+LineIndex, "%f%n", &(Data[DataSample][i]), &n);
-				LineIndex += n;
-			}
+			vals = ReadDataLine(Line, Data[DataSample], Info->FileParameters);
+			i = Info->FileParameters;
 //HERE IS THE ISSUE
 			if(vals < (i-1)){ // If a value was missed it was because the Flag was not defined in this sample
 printf("HERE IS THE ISSUE vals=%d FileParameters=%d i=%d\n", vals, Info->FileParameters, i);
@@ -642,6 +662,8 @@ void ExcludeFirstNoDetects(TRACK **Track, INFO *Info){
 		if(t[FirstGoodSample].x  || t[FirstGoodSample].y){ // find a good sample
 			GoodSamps = 0;
 			for(i = 0; i < NUMBER_OF_SAMPLES_TO_CHECK; i++){
+				if((FirstGoodSample + i) >= Info->NumberOfSamps)	// 28.12.26 do not read past the last sample
+					break;
 				GoodSamps += (t[FirstGoodSample + i].x  || t[FirstGoodSample + i].y); // sum good samples
 			}
 			if(GoodSamps >= MinimumGoodSamples)

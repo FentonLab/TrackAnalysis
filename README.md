@@ -41,6 +41,9 @@ The limits for interpolation have not changed: gaps of less than 3 s and less th
 - **Long file names:** names of 50 or more characters crashed the program. Names can now be up to 255 characters including the extension.
 - **Missing output directories:** the program reports them and does not crash.
 - **DwellMap with TimeSeries:** the time series was written into the `.map` file.
+- **Values that are not numbers:** a value such as the `*` in the Flags column was skipped using the width of the value before it, which could crash or misread the rest of the line.
+- **Place preference:** drawing the events crashed the program for some files. The target is now also used for the colour of the events.
+- **Animal never detected:** the longest time avoided was a random number. It is now the duration.
 - **Memory:** memory is freed after each file.
 - **Instructions:** the program returns to the prompt after `?`.
 - **Compilers:** builds with current versions of clang.
@@ -69,4 +72,9 @@ To analyse a zone that was not defined during the recording, add `%ReinforcedSec
 
 Six recordings (iTrack 1.22 and 2.10, Tracker 2.33 and 2.36) were run in 8 modes after each change. The shock zone distances match an independent calculation. Simulating the real zone gave the recorded entrances and shocks exactly in one recording and to within one shock in another. In a recording with many missed samples they match only if the track is not filtered (`DoNotFilterTrack`).
 
-Not tested with real data: water maze, place preference, and the FGX and DTtracker formats.
+The 144 recordings in `FentonLab/TrackAnalysisTest` were then run in 5 modes without crashes. For the water maze (`Watermaze 60`), time in the target matches an independent calculation and the time to the first entrance is within 0.12 s.
+
+These recordings are skipped because they do not have all of the columns that TrackAnalysis needs. Version 2.52 skips them too.
+
+- Place avoidance needs a time, X, Y, `Sectors`, `State` and `FrameInfo`. The FGX and DTtracker files do not have `Sectors`.
+- Place preference also needs `FeederState`. Files without `Sectors` or `FeederState` can be run with the `Watermaze` option.

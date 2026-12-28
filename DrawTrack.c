@@ -296,6 +296,8 @@ void	DrawTrack(FILE *fp, TRACK *t, char *Label, int PointsPerPixel, int OriginX,
 
 	// draw track
 
+	MakeNullSectorMap(&ReinforcedMap);	// 28.12.26 in case there is no reinforced area
+
 	// define the Reinforced sector for avoidance since this was not set in Tracker
 	if(I.ParadigmType == PLACE_AVOIDANCE){
 		if(I.Target[frame].Type == REINFORCED_SECTOR){
@@ -303,6 +305,9 @@ void	DrawTrack(FILE *fp, TRACK *t, char *Label, int PointsPerPixel, int OriginX,
                 }else if(I.Target[frame].Type == REINFORCED_CIRCLE){
                 	MakeAvoidCircleMap(&ReinforcedMap, I, I.Target[frame].Circle, 1);
 		}
+	}else if((I.ParadigmType == PLACE_PREFERENCE) || (I.ParadigmType == WATER_MAZE)){
+		// 28.12.26 the map was not set for these, so drawing the events crashed the program
+		MakePreferenceMap(&ReinforcedMap, I, I.Target[frame].Circle, 1);
 	}
 
 	(void) fprintf(fp, "%0.2f %0.2f %0.2f setrgbcolor\n0.5 setlinewidth\n", rgb[GRAY].r, rgb[GRAY].g, rgb[GRAY].b);

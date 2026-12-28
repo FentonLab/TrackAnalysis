@@ -705,9 +705,9 @@ void	PrintPlaceAvoidanceTextReport(FILE *p, MEASURES m, INFO I)
 	fprintf(p, "Average [sd]:                       \t%0.2f [%0.2f]\n", m.Annular.Avg, m.Annular.SD);
 	fprintf(p, "Skewness and Kurtosis:              \t%0.2f %0.2f\n", (float)(m.Annular.Skewness), (float)(m.Annular.Kurtosis));
 	fprintf(p, "Minimum non-zero value [0-1]:       \t%0.4f\n", m.Annular.MinNonZero);
-	fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MinNonZeroBin));
+	fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MinNonZeroBin));
 	fprintf(p, "Maximum value [0-1]:                \t%0.4f\n", m.Annular.Max);
-	fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MaxBin));
+	fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MaxBin));
 
 	fprintf(p, "\t\t********************************\n\n");
 	return;
@@ -763,9 +763,9 @@ void	PrintPlacePreferenceTextReport(FILE *p, MEASURES m, INFO I)
 	// fprintf(p, "Average [sd]:                       \t%0.2f [%0.2f]\n", m.Annular.Avg, m.Annular.SD);
 	// fprintf(p, "Skewness and Kurtosis:              \t%0.2f %0.2f\n", (float)(m.Annular.Skewness), (float)(m.Annular.Kurtosis));
 	// fprintf(p, "Minimum non-zero value [0-1]:       \t%0.4f\n", m.Annular.MinNonZero);
-	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MinNonZeroBin));
+	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MinNonZeroBin));
 	// fprintf(p, "Maximum value [0-1]:                \t%0.4f\n", m.Annular.Max);
-	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MaxBin));
+	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MaxBin));
 
 	fprintf(p, "\t\t********************************\n\n");
 	return;
@@ -816,9 +816,9 @@ void	PrintWatermazeTextReport(FILE *p, MEASURES m, INFO I)
 	// fprintf(p, "Average [sd]:                       \t%0.2f [%0.2f]\n", m.Annular.Avg, m.Annular.SD);
 	// fprintf(p, "Skewness and Kurtosis:              \t%0.2f %0.2f\n", (float)(m.Annular.Skewness), (float)(m.Annular.Kurtosis));
 	// fprintf(p, "Minimum non-zero value [0-1]:       \t%0.4f\n", m.Annular.MinNonZero);
-	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MinNonZeroBin));
+	// fprintf(p, "Minimum non-zero bin (center=%.1f edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MinNonZeroBin));
 	// fprintf(p, "Maximum value [0-1]:                \t%0.4f\n", m.Annular.Max);
-	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[m.Annular.NBins - 1], (float)(m.Annular.MaxBin));
+	// fprintf(p, "Maximum bin (center=%.1f, edge=%.1f):\t%0.1f cm\n", (float)m.Annular.BinAvgCM[0], (float)m.Annular.BinAvgCM[(m.Annular.NBins > 0) ? (m.Annular.NBins - 1): 0], (float)(m.Annular.MaxBin));
 
 	fprintf(p, "\t\t********************************\n\n");
 	return;

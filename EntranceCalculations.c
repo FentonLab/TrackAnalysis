@@ -940,6 +940,10 @@ void	PA_StateBasedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, I
 	m->MaxTimeAvoided = 0.0;
 	m ->SpeedAtFirstEntrance = m->SpeedAtSecondEntrance = -1.0;
 
+	// 28.12.26 these were not set if the animal was never detected
+	t = NumberOfSamps ? T[NumberOfSamps - 1].time: 0;
+	f = NumberOfSamps ? NumberOfSamps - 1: 0;
+
 	PreviousState = PA_STATE_OutsideSector;
 	for(i = 0; i < NumberOfSamps; i++){
 
