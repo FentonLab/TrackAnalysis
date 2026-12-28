@@ -50,6 +50,7 @@ The limits for interpolation have not changed: gaps of less than 3 s and less th
 
 ### Additions
 
+- **Older formats:** FGX, DTtracker and early preference files can be analysed. See Older formats.
 - **Skipped files have an entry.** If a file is missing or can't be read, its name appears with `-NoFile(s)` and empty columns in the `.tbl`, and with a note in the `.sum`.
 - **Instructions for joining files.**
 
@@ -74,7 +75,15 @@ Six recordings (iTrack 1.22 and 2.10, Tracker 2.33 and 2.36) were run in 8 modes
 
 The 144 recordings in `FentonLab/TrackAnalysisTest` were then run in 5 modes without crashes. For the water maze (`Watermaze 60`), time in the target matches an independent calculation and the time to the first entrance is within 0.12 s.
 
-These recordings are skipped because they do not have all of the columns that TrackAnalysis needs. Version 2.52 skips them too.
+All 144 are analysed. Version 2.52 did not analyse 24 of them (see Older formats).
 
-- Place avoidance needs a time, X, Y, `Sectors`, `State` and `FrameInfo`. The FGX and DTtracker files do not have `Sectors`.
-- Place preference also needs `FeederState`. Files without `Sectors` or `FeederState` can be run with the `Watermaze` option.
+## Older formats
+
+These did not run in version 2.52 because of missing columns or header lines.
+
+- **FGX and DTtracker avoidance:** they do not have `Sectors`, so it is found from the position and the zone in the header. Recorded `Sectors` are never changed, even if they are all 0.
+- **DTtracker:** `RedX` and `RedY` are read as positions. If a file has Room and Arena positions, each frame is analysed with its own positions and has its own row in the `.tbl`.
+- **FGX preference:** `FeederState` is used as the state because it has the same codes. A missing `%FeederMode` means Position.
+- **Preference files without a feeder column** no longer need the `Watermaze` option.
+
+FGX avoidance files from May 2001 or later have their entrances and shocks calculated from the position, as in version 2.52, so the counts can differ from the shocks that were recorded.

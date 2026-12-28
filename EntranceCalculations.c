@@ -1190,6 +1190,22 @@ void	PA_StateBasedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, I
 	return;
 }
 
+void	SetMissingSectors(TRACK *T, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap, int frame)
+{
+// 28.12.26 FGX and DTtracker files do not have Sectors, so use the position and the zone in the header.
+// Sectors that were recorded are not changed.
+	int	i;
+
+	for(i = 0; i < NumberOfSamps; i++){
+		if(T[i].Sector != SECTOR_NOT_RECORDED)
+			continue;
+		T[i].Sector = 0;
+		if((T[i].x || T[i].y) && (ReinforcedMap[T[i].y][T[i].x] == TARGET))
+			T[i].Sector = (frame == ARENA_FRAME) ? ARENA_SECTOR: ROOM_SECTOR;
+	}
+	return;
+}
+
 void	PA_SimulateStates(TRACK *T, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap)
 {
 // 27.12.26 Replace the online states with the states that would have occurred for the zone in ReinforcedMap and the

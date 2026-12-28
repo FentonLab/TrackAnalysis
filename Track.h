@@ -163,6 +163,7 @@
 #define	ROOM_SECTOR				1
 #define	ARENA_SECTOR				2
 #define	ROOM_AND_ARENA_SECTOR			3
+#define	SECTOR_NOT_RECORDED			-1	// 28.12.26 the file does not have a Sectors column
 
 // Analysis Parameters
 #define	DEFAULT_SAMPLING_INTERVAL	1000 // 1 sec in ms
@@ -546,7 +547,7 @@ long	ReadNextHeader(FILE *, INFO *, PARAMETER_INDEX *);
 long	ReadHeaderTracker(FILE *, INFO *, long, PARAMETER_INDEX *);
 long	ReadHeaderITrack(FILE *, INFO *, long, PARAMETER_INDEX *);
 long	ReadHeaderFGX(FILE *, INFO *, long, PARAMETER_INDEX *);
-long	ReadHeaderDTtracker(FILE *, INFO *, long);
+long	ReadHeaderDTtracker(FILE *, INFO *, long, PARAMETER_INDEX *);
 long	FindNextHeaderStart(FILE *);
 long	FindHeaderStart(FILE *);
 long	FindHeaderEnd(FILE *);
@@ -573,6 +574,7 @@ void	PP_TimeBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEA
 void	PA_TimeBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
 void	PA_SampleBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
 void	PA_StateBasedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
+void	SetMissingSectors(TRACK *, int, INFO, unsigned char **, int);
 void	PA_SimulateStates(TRACK *, int, INFO, unsigned char **);
 void	PA_SimulatedEntranceMeasures(TRACK *, int, int, INFO, unsigned char **, MEASURES *, int);
 void	GetParameterIndex(char **, int, PARAMETER_INDEX *);

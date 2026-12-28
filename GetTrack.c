@@ -241,7 +241,18 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 			   fprintf(MyStdErr,"\nWarning:	Did not assign parameter in column %d to a variable", i+1);
 		}
 
+		// 28.12.26 In FGX preference files FeederState has the same codes as State in later files
+		if((iState == -1) && ((Info->ParadigmType == PLACE_PREFERENCE) || (Info->ParadigmType == WATER_MAZE)))
+			iState = iFeeder;
+
+		// DTtracker files can have Room and Arena positions. Use the ones for the frame that is being analysed
+		if((Frame == ARENA_FRAME) && (iX2 != -1) && (iY2 != -1)){
+			iX = iX2;
+			iY = iY2;
+		}
+
 		// Check whether the miminimum necessary info is available
+		// 28.12.26 Sectors is found from the position if it is missing. FeederState and FrameInfo are not used in the analysis
 		if(Info->ParadigmType == TRACKER){
 			// if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iFrameInfo == -1)){
 			if((iTime == -1) || (iX	== -1) || (iY == -1)){
@@ -251,19 +262,19 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 		}	
 		if(Info->ParadigmType == PLACE_AVOIDANCE){
 		//	if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iSectors == -1) || (iCurrent == -1) ||	(iState	== -1) || (iFrameInfo == -1)){
-			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iSectors == -1) || (iState == -1) || (iFrameInfo == -1)){
+			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n",	Info->Paradigm);
 				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}	
 		if(Info->ParadigmType == PLACE_PREFERENCE){
-			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iSectors == -1) || (iFeeder ==	-1) || (iState == -1) || (iFrameInfo ==	-1)){
+			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n", Info->Paradigm);
 				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
 		}	
 		if(Info->ParadigmType == WATER_MAZE){
-			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1) || (iFrameInfo == -1)){
+			if((iTime == -1) || (iX	== -1) || (iY == -1) ||	(iState == -1)){
 				fprintf(MyStdErr, "\nInsufficient set of parameters parsed for paradigm: %s\n",	Info->Paradigm);
 				return(CloseTrack(fp, Data, Info->NumberOfSamps));
 			}
@@ -346,7 +357,7 @@ printf("HERE IS THE ISSUE vals=%d FileParameters=%d i=%d\n", vals, Info->FilePar
 			if(iX2 != -1) t[i].x2 = (long)Data[i][iX2];
 			if(iY2 != -1) t[i].y2 = (long)Data[i][iY2];
 			if(iAngle != -1) t[i].angle = (long)Data[i][iAngle];
-			if(iSectors != -1) t[i].Sector = (long)Data[i][iSectors];
+			t[i].Sector = (iSectors != -1) ? (long)Data[i][iSectors]: SECTOR_NOT_RECORDED;
 			if(iState != -1){
 				t[i].State	= (long)Data[i][iState];
 				t[i].event	= (long)Data[i][iState];	// for backward	compatability

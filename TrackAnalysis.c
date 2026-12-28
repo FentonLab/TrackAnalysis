@@ -330,6 +330,8 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 							MakeAvoidCircleMap(&ReinforcedMap, *I, I->Target[frame].Circle, 1);
 						}
 	
+						SetMissingSectors(Track, I->NumberOfSamps, *I, ReinforcedMap, I->FrameTypeOfData);
+
 						if(Options.IgnoreOnlineState){ // 27.12.26 simulate shocks and entrances. Then continue so TimeSeries and ZoneAnalysis are done
 							PA_SimulatedEntranceMeasures(Track, 0, I->NumberOfSamps, *I, ReinforcedMap, m, frame);
 						}
