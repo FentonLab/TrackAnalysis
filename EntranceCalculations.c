@@ -1186,6 +1186,77 @@ void	PA_StateBasedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, I
 	return;
 }
 
+void	PA_SimulateStates(TRACK *T, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap)
+{
+// 27.12.26 Replace the online states with the states that would have occurred for the zone in ReinforcedMap and the
+// shock parameters in the header. The recorded states are ignored. These are the rules that Tracker and iTrack use:
+//	OutsideSector -> EntranceLatency	on entering the zone
+//	EntranceLatency -> Shock		after Shock.Latency in the zone, or -> OutsideSector on leaving
+//	Shock -> InterShockLatency		after Shock.Duration in the zone, or -> Refractory on leaving
+//	InterShockLatency -> Shock		after Shock.MinISI in the zone, or -> Refractory on leaving
+//	Refractory -> OutsideSector		after Shock.ResetInterval outside, or -> InterShockLatency on returning
+// A sample that is still undetected after filtering is outside the zone, as it is for the online trackers.
+	int	i, t, InZone, State, NewState, TimeOfState;
+
+	State = PA_STATE_OutsideSector;
+	TimeOfState = NumberOfSamps ? T[0].time: 0;
+	for(i = 0; i < NumberOfSamps; i++){
+		t = T[i].time;
+		InZone = (T[i].x || T[i].y) && (ReinforcedMap[T[i].y][T[i].x] == TARGET);
+
+		NewState = State;
+		switch(State){
+			case PA_STATE_OutsideSector:
+				if(InZone)
+					NewState = PA_STATE_EntranceLatency;
+				break;
+			case PA_STATE_EntranceLatency:
+				if(!InZone)
+					NewState = PA_STATE_OutsideSector;
+				else if((t - TimeOfState) >= I.Shock.Latency)
+					NewState = PA_STATE_Shock;
+				break;
+			case PA_STATE_Shock:
+				if(!InZone)
+					NewState = PA_STATE_Refractory;
+				else if((t - TimeOfState) >= I.Shock.Duration)
+					NewState = PA_STATE_InterShockLatency;
+				break;
+			case PA_STATE_InterShockLatency:
+				if(!InZone)
+					NewState = PA_STATE_Refractory;
+				else if((t - TimeOfState) >= I.Shock.MinISI)
+					NewState = PA_STATE_Shock;
+				break;
+			case PA_STATE_Refractory:
+				if(InZone)
+					NewState = PA_STATE_InterShockLatency;
+				else if((t - TimeOfState) >= I.Shock.ResetInterval)
+					NewState = PA_STATE_OutsideSector;
+				break;
+		}
+		if(NewState != State){
+			State = NewState;
+			TimeOfState = t;
+		}
+		T[i].State = T[i].event = State;
+		T[i].Sector = InZone ? ROOM_AND_ARENA_SECTOR: 0;
+	}
+	return;
+}
+
+void	PA_SimulatedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap, MEASURES *m, int frame)
+{
+// 27.12.26 Simulate the states and then count shocks and entrances with the same method that is used for online states.
+	PA_SimulateStates(T, NumberOfSamps, I, ReinforcedMap);
+
+	// the simulated states do not have the errors of the early Tracker versions so do not use the corrections for them
+	I.FileFormat = TRACKER_FORMAT;
+	I.FileFormatVersion = 100.0;
+	PA_StateBasedEntranceMeasures(T, StartSamp, NumberOfSamps, I, ReinforcedMap, m, frame);
+	return;
+}
+
 void	PP_StateEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap, MEASURES *m, int frame)  
 {
 	MEASURES	temp;
@@ -1877,7 +1948,7 @@ void	CalculateDistanceFromShockZone(FILE *dfp, TRACK *T, int StartSamp, int Numb
 	int	i, fc; 
 	double	dAng1, dAng2, RatAng, ShockMinAng, ShockMaxAng, RatRad, ShockInRad;
 	double	ShockMinInX, ShockMinInY, ShockMaxInX, ShockMaxInY, ShockAng, ShockInX, ShockInY;
-	double	temp, StdAng, x, y, X, Y, ArenaRad, ArenaCenterX, ArenaCenterY, InShockZone, Dist, DistIn, DistInArc, DistInPoint, DistLateral;
+	double	temp, SectorAng, StdAng, x, y, X, Y, ArenaRad, ArenaCenterX, ArenaCenterY, InShockZone, Dist, DistIn, DistInArc, DistInPoint, DistLateral, AlongBorder;
 	
 	fprintf(dfp,"%%%%BEGIN_HEADER\n");
 	fprintf(dfp,"\t%%BEGIN RECORD_FORMAT\n");
@@ -1964,7 +2035,10 @@ void	CalculateDistanceFromShockZone(FILE *dfp, TRACK *T, int StartSamp, int Numb
 			}
 
 			// DISTANCE ALONG RADIUS TO THE INNER BORDER
-			if((RatAng > ShockMinAng) && (RatAng < ShockMaxAng)){
+			// 27.12.26 RatAng is 0 to 2PI but the shock zone is centered on 0 so ShockMinAng is negative.
+			// Compare using -PI to PI or the half of the zone below 0 deg is missed.
+			SectorAng = (RatAng > M_PI) ? (RatAng - 2.0 * M_PI): RatAng;
+			if((SectorAng > ShockMinAng) && (SectorAng < ShockMaxAng)){
 				x = cos(RatAng) * ShockInRad;
 				y = sin(RatAng) * ShockInRad;
 				DistInArc = hypot(Y-y, X-x);
@@ -1988,9 +2062,13 @@ void	CalculateDistanceFromShockZone(FILE *dfp, TRACK *T, int StartSamp, int Numb
 			Dist = DistIn = (DistInPoint < DistInArc) ? DistInPoint: DistInArc;
 
 			// DISTANCE TO THE LATERAL BORDER
-			x = cos(ShockAng) * RatRad;
-			y = sin(ShockAng) * RatRad;
-			DistLateral = hypot(Y-y, X-x);
+			// 27.12.26 use the nearest point on the border. It was the point at the same radius as the rat, which is farther away.
+			// The border starts at the inner radius. If the nearest point would be before that, then it is the inner corner.
+			AlongBorder = X * cos(ShockAng) + Y * sin(ShockAng);
+			if(AlongBorder >= ShockInRad)
+				DistLateral = fabs(Y * cos(ShockAng) - X * sin(ShockAng));
+			else
+				DistLateral = DistInPoint;
 
 			// choose the shorter distance of the one to the lateral or inner borders
 			Dist = (DistIn < DistLateral) ? DistIn: DistLateral;
