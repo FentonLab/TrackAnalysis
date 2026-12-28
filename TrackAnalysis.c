@@ -298,7 +298,7 @@ int	TrackAnalysis(int NumberOfFiles, DIR_PATH DirPath, char **FileNames, FILEINF
 					n_pixels = TRACKER_XY_RESOLUTION * TRACKER_XY_RESOLUTION;
 					if(mapfp != NULL){
 						for(p = 0; p < n_pixels; p++){
-							fprintf(mapfp,"%0.3f\n",m->DwellMap[p]);	
+							fprintf(mapfp,"%0.3f\n",m->DwellMap[p]);
 						}
 						fclose(mapfp);
 					}

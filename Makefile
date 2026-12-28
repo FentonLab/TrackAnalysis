@@ -2,7 +2,8 @@
 
 PROG = /usr/local/bin/TrackAnalysis
 LIBS = -lm
-OPTIM = -O2
+# 28.12.26 -std=gnu99 because the default of newer compilers (GCC 15) rejects the older declarations in this code
+OPTIM = -O2 -std=gnu99
 
 OBJS =\
 DecideFood.o\
@@ -25,6 +26,9 @@ Utilities.o
 $(PROG):$(OBJS)
 	cc $(OPTIM) -o $(PROG) $(OBJS) $(LIBS)
 
+
+clean:
+	rm -f *.o
 
 # inference rule
 

@@ -6,12 +6,11 @@ Analysis of rodent position tracking data (`.dat` files from Tracker and iTrack)
 
 ## Build
 
-The repository contains old compiled `.o` files. Remove them first, otherwise `make` can link old code.
-
 ```
-rm -f *.o
 make PROG=./TrackAnalysis
 ```
+
+This makes the program in the current directory. On a Mac, `make` is in the command line developer tools (`xcode-select --install`). Compiler warnings are expected. Use `make clean` to remove the compiled files.
 
 Plain `make` installs to `/usr/local/bin/TrackAnalysis` and replaces the installed version.
 
@@ -46,7 +45,7 @@ The limits for interpolation have not changed: gaps of less than 3 s and less th
 - **Animal never detected:** the longest time avoided was a random number. It is now the duration.
 - **Memory:** memory is freed after each file.
 - **Instructions:** the program returns to the prompt after `?`.
-- **Compilers:** builds with current versions of clang.
+- **Compilers:** builds with current versions of clang and GCC. The old compiled `.o` files are no longer in the repository.
 
 ### Additions
 
