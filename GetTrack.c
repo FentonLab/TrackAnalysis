@@ -473,7 +473,8 @@ int	GetTrackSize(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo
 
 			// to check for start of a new trial and to tolerate blank lines in unix and dos formats
 			if(sscanf(Line, "%d", &dummy) != 1){
-				sscanf(Line, "%s", &string);
+				string[0] = '\0';
+				sscanf(Line, "%s", string);
 				if(!strcmp(string, "%%BEGIN_HEADER"))
 					break;
 				else
@@ -541,7 +542,8 @@ int	GetNextTrackSize(FILEINFO *FileInfo, INFO *Info, int FileNumber)
 
 		// to check for start of a new trial and to tolerate blank lines in unix and dos formats
 		if(sscanf(Line, "%d", &dummy) != 1){
-			sscanf(Line, "%s", &string);
+			string[0] = '\0';
+			sscanf(Line, "%s", string);
 			if(!strcmp(string, "%%BEGIN_HEADER"))
 				break;
 			else

@@ -199,9 +199,9 @@ long	ReadNextHeader(FILE *fp, INFO *I, PARAMETER_INDEX *PI)
 int	GetTrackerVersion(FILE *fp, INFO *I, long HeaderStart)
 {
 	char	KeyWordString[256], Encoding[512], TrackerVersion[256], VersionText[256], ReleaseText[256], ReleaseDate[12], **Parameters = NULL;
-	int		Type, NumberOfParameters;
+	int		Type, NumberOfParameters, i;
 	long	SectionStart;
-	float	VersionNumber;
+	float	VersionNumber = 0.0;
 
 	SectionStart = FindSection(fp, HeaderStart, "SETUP_INFORMATION");
 	if(SectionStart){
@@ -221,8 +221,14 @@ int	GetTrackerVersion(FILE *fp, INFO *I, long HeaderStart)
 				}
 				if(NumberOfParameters >= 5){
 					sscanf(Parameters[0],"%s", TrackerVersion);
-					sscanf(Parameters[2],"%f", &VersionNumber);
-					sscanf(Parameters[4],"%s", ReleaseDate);
+					// The version is the first number. Some headers have an extra word before it: iTrack test version 1.03 release 24.4.2003
+					for(i = 1; i < NumberOfParameters; i++){
+						if(sscanf(Parameters[i],"%f", &VersionNumber) == 1)
+							break;
+					}
+					// The release date is the last parameter
+					ReleaseDate[0] = '\0';
+					sscanf(Parameters[NumberOfParameters - 1],"%11s", ReleaseDate);
 					I->FileFormatVersion = VersionNumber;
 					strcpy(I->FileFormatReleaseDate, ReleaseDate);
 					if(!strcmp(TrackerVersion, ITRACK_HEADER_TYPE)){

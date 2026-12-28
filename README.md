@@ -41,6 +41,7 @@ The limits for interpolation have not changed: gaps of less than 3 s and less th
 - **Missing output directories:** the program reports them and does not crash.
 - **DwellMap with TimeSeries:** the time series was written into the `.map` file.
 - **Values that are not numbers:** a value such as the `*` in the Flags column was skipped using the width of the value before it, which could crash or misread the rest of the line.
+- **Tracker version:** the version was not read from headers such as `iTrack test version 1.03`, which have an extra word. The program then used whatever value was in memory, so the number of entrances could be wrong, often 0, depending on the computer and compiler. Recordings with this header that were analysed with 2.52 or earlier should be checked.
 - **Place preference:** drawing the events crashed the program for some files. The target is now also used for the colour of the events.
 - **Animal never detected:** the longest time avoided was a random number. It is now the duration.
 - **Memory:** memory is freed after each file.

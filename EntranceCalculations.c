@@ -148,7 +148,7 @@ void	PA_TimeBasedEntranceMeasures(TRACK *T, int	StartSamp, int NumberOfSamps, IN
 {
 	int TimeStep;
 	double PixelsPerCM;
-	MEASURES	temp;
+	MEASURES	temp = {0};
 	int		SampleOfLastEntrance, TimeOfLastEntrance;
 	int 	FirstEntranceSample = 0, FirstShockSample = 0;
 	int 	SecondEntranceSample = 0, SecondShockSample = 0;
@@ -533,7 +533,7 @@ void	PA_TimeBasedEntranceMeasures(TRACK *T, int	StartSamp, int NumberOfSamps, IN
 void	PP_TimeBasedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap, MEASURES *m, int Frame)  
 {
 	double PixelsPerCM;
-	MEASURES	temp;
+	MEASURES	temp = {0};
 	PPInfo		pp;
 	FEEDER_STATE	FeederState;
 	int     LastInOut, dataInOut, InOut;
@@ -549,6 +549,7 @@ void	PP_TimeBasedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, IN
 	OutCriterion = (int)(I.Feeder[Frame].Refractory);
 	PixelsPerCM = I.PixelsPerCM;
 	TimeOfLastEntrance = T[0].time;
+	dataTime = LastGoodSampleTime = T[0].time;
 	SampleOfLastEntrance = 0;
 	MaxNoRewardIntervalSample1 = MaxNoRewardIntervalSample2 = 0;
 
@@ -689,7 +690,7 @@ void	PA_SampleBasedEntranceMeasures(TRACK *T, int	StartSamp, int NumberOfSamps, 
 {
 	int TimeStep;
 	double PixelsPerCM;
-	MEASURES	temp;
+	MEASURES	temp = {0};
 	int	ThisSector, InSector;
 	int	TimeOfLastEntrance;
 	int 	FirstEntranceSample = 0, FirstShockSample = 0;
@@ -906,7 +907,7 @@ void	PA_SampleBasedEntranceMeasures(TRACK *T, int	StartSamp, int NumberOfSamps, 
 
 void	PA_StateBasedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap, MEASURES *m, int frame)  
 {
-	MEASURES	temp;
+	MEASURES	temp = {0};
 	int	TimeOfLastEntrance;
 	int 	FirstEntranceSample = 0, FirstShockSample = 0;
 	int 	SecondEntranceSample = 0, SecondShockSample = 0;
@@ -1279,7 +1280,7 @@ void	PA_SimulatedEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, IN
 
 void	PP_StateEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, INFO I, unsigned char **ReinforcedMap, MEASURES *m, int frame)  
 {
-	MEASURES	temp;
+	MEASURES	temp = {0};
 	int	TimeOfLastEntrance;
 	int 	FirstEntranceSample = 0, FirstShockSample = 0;
 	int 	SecondEntranceSample = 0, SecondShockSample = 0;
@@ -1292,6 +1293,7 @@ void	PP_StateEntranceMeasures(TRACK *T, int StartSamp, int NumberOfSamps, INFO I
 
 	Entrances = 0;
 	TimeOfLastEntrance = T[0].time;
+	t = T[0].time;	// in case no sample was detected
 	SampleOfLastEntrance = 0;
 	MaxNoRewardIntervalSample1 = MaxNoRewardIntervalSample2 = 0;
 	
