@@ -270,7 +270,8 @@ int	GetTrack(char *Path, char **FileNames, int FileIndex, FILEINFO *FileInfo, TR
 			}
 			if((long)(Data[DataSample][iTime]) >= FileInfo->StartTime[FileNumber]){
 				// 27.12.26 the first sample of a concatenated file also continues from the time of the previous file
-				if(Data[DataSample][iTime])
+				// also when its time is 0, which is where some versions of Tracker start
+				if(Data[DataSample][iTime] || FileNumber)
 					Data[DataSample][iTime] += LastTimeInPreviousFile;
 				LastTime = (long)Data[DataSample][iTime];
 				FileSample++;
